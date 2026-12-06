@@ -19,7 +19,13 @@
 # releases/next.md, or a tag that exists. A change merged meanwhile goes in the next release and doesn't stop this one.
 #
 # Windows: Release (CMakeLists.txt makes that a windowed program, with no console), the DLLs beside the exe as the
-# build leaves them (SDL2, dxcompiler, dxil). It needs the Visual C++ 2015-2022 redistributable (x64). clang-cl, CMake
+# build leaves them (SDL2, dxcompiler, dxil). Release's own flags plus debug info, which doesn't change the code: the
+# .pdb goes to out/ beside the zip, and publish puts it in the release beside it, built with no folder of the machine
+# that built it in it (CMakeLists.txt says how). A crash's report (crash-<time>.txt, src/main/crash_report.cpp) gives
+# each frame as a module and an offset into it, and its minidump the same: this release's .pdb names them. Put it
+# beside that release's exe as Rayman2Recompiled.pdb and look the offsets up,
+# or open the .dmp in a debugger with it. The flags are written -X, not /X, which Git Bash would turn into a path. It
+# needs the Visual C++ 2015-2022 redistributable (x64). clang-cl, CMake
 # and Ninja are on PATH, and MIPS_CC and MIPS_LD name the MIPS clang and ld.lld that build patches/.
 # Windows builds through ccache when it is on PATH (CMakeLists.txt says how): its cache is the user's, outside the
 # tree, so a release built in a fresh clone compiles only what changed since the last one built here (the shaders dxc
@@ -35,9 +41,9 @@
 # the libSDL2 it was built with and libatomic (not on every system) beside the binary (RUNPATH $ORIGIN), as the Windows
 # zip carries SDL2.dll, and is a .tar.gz so the binary stays executable. GTK 3, FreeType and a Vulkan driver are the
 # system's.
-# Either build can come from elsewhere: with WINDOWS_BUILD naming a folder that holds a Release build of
-# Rayman2Recompiled from this commit (a cross-build, say), windows packs that instead of building, and run inside a
-# container of tools/docker/Dockerfile.linux's image (where there is no Docker), linux builds right there.
+# Either build can come from elsewhere: with WINDOWS_BUILD naming a folder that holds a build of Rayman2Recompiled
+# from this commit with the flags above and its .pdb (a cross-build, say), windows packs that instead of building, and
+# run inside a container of tools/docker/Dockerfile.linux's image (where there is no Docker), linux builds right there.
 # Both hold assets/ (the launcher's), recompcontrollerdb.txt, recomplauncher.json and LICENSE beside the program. Run
 # from another folder (a shortcut, a shell, a desktop launcher), the program works from its own (src/main/main.cpp).
 set -euo pipefail
@@ -87,21 +93,26 @@ case "${1:-}" in
 windows)
     if [ -n "${WINDOWS_BUILD:-}" ]; then
         build=$WINDOWS_BUILD
-        [ -f "$build/Rayman2Recompiled.exe" ] || { echo "no $build/Rayman2Recompiled.exe" >&2; exit 1; }
+        [ -f "$build/Rayman2Recompiled.exe" ] && [ -f "$build/Rayman2Recompiled.pdb" ] ||
+            { echo "no $build/Rayman2Recompiled.exe and .pdb" >&2; exit 1; }
     else
         [ -n "${MIPS_CC:-}" ] && [ -n "${MIPS_LD:-}" ] || { echo "set MIPS_CC and MIPS_LD (README, Building)" >&2; exit 1; }
         setup
         bash tools/recompile.sh -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
         build=build/release-windows
         cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl \
+            -DCMAKE_C_FLAGS_RELEASE="-O2 -Ob2 -DNDEBUG -Z7" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -Ob2 -DNDEBUG -Z7" \
+            -DCMAKE_EXE_LINKER_FLAGS_RELEASE="-INCREMENTAL:NO -DEBUG -OPT:REF -OPT:ICF" \
             -DPATCHES_C_COMPILER="$MIPS_CC" -DPATCHES_LD="$MIPS_LD" > "$build.log" 2>&1 || { tail -20 "$build.log"; exit 1; }
         ninja -C "$build" Rayman2Recompiled > "$build/build.log" 2>&1 ||
             { grep -E " error|FAILED|undefined" "$build/build.log" | head -20; exit 1; }
     fi
     stage="out/$name-windows-x64"
-    rm -rf "$stage" "$stage.zip"
+    rm -rf "$stage" "$stage.zip" "$stage.pdb" "$stage.pdb.commit"
     mkdir -p "$stage"
     cp "$build"/{Rayman2Recompiled.exe,SDL2.dll,dxil.dll,dxcompiler.dll} recompcontrollerdb.txt recomplauncher.json LICENSE "$stage"/
+    cp "$build/Rayman2Recompiled.pdb" "$stage.pdb"
+    echo "$commit" > "$stage.pdb.commit"
     cp -r assets "$stage"/
     # CMake's own zip, so packing needs nothing the build doesn't.
     (cd out && cmake -E tar cf "$name-windows-x64.zip" --format=zip "$name-windows-x64")
@@ -179,7 +190,13 @@ publish)
         [ "$(cat "$f.booted" 2> /dev/null)" = "$(sha256sum "$f" | cut -d' ' -f1)" ] ||
             { echo "$f hasn't booted as it is now: run tools/release.sh boot on its OS first" >&2; exit 1; }
     done
-    gh release create "$tag" "${files[@]}" --target "$commit" --title "Rayman 2: Recompiled $tag" --notes-file "$notes"
+    pdb="out/$name-windows-x64.pdb"
+    [ "$(cat "$pdb.commit" 2> /dev/null)" = "$commit" ] || { echo "no $pdb from $commit: run tools/release.sh windows" >&2; exit 1; }
+    # It names no folder of a machine (CMakeLists.txt maps them away), which would name its account: not this checkout's.
+    for d in "$PWD" "$(pwd -W 2> /dev/null || true)" /home/; do
+        [ -z "$d" ] || ! grep -a -q -F "$d" "$pdb" || { echo "$pdb names a folder of the machine that built it ($d)" >&2; exit 1; }
+    done
+    gh release create "$tag" "${files[@]}" "$pdb" --target "$commit" --title "Rayman 2: Recompiled $tag" --notes-file "$notes"
     ;;
 *)
     echo "usage: tools/release.sh windows|linux|boot <os>|publish" >&2
