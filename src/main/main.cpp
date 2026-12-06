@@ -3,6 +3,7 @@
 // the mouse's motion to mouse_look.cpp.
 
 #include <cstdio>
+#include "crash_report.h"
 #include <cstring>
 #include <cassert>
 #include <vector>
@@ -560,6 +561,11 @@ int main(int argc, char** argv) {
 
     recompui::programconfig::set_program_name(std::string{ r2::program_name });
     recompui::programconfig::set_program_id(std::u8string{ r2::program_id });
+
+    // From here a crash in a Windows build writes a report and a minidump into the config folder and names them in a
+    // box (crash_report.cpp).
+    crash_report::install(recompui::file::get_app_folder_path(),
+        std::string{ r2::program_name } + " v" + version_string);
 
     SDL_InitSubSystem(SDL_INIT_AUDIO);
     reset_audio(48000);

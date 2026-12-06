@@ -67,6 +67,14 @@ else()
             string(REPLACE "/Zi" "/Z7" CMAKE_${flags} "${CMAKE_${flags}}")
         endforeach()
     endif()
+    # A Windows release publishes its .pdb beside the zip (tools/release.sh), so it names no folder of the machine that
+    # built it, which would name its account: paths in the debug info (and __FILE__) are the checkout's own, as is the
+    # build folder, no object keeps its compile line (every include folder), objects the link names by a relative path
+    # stay relative, and the exe names its .pdb with no folder.
+    if (CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+        add_compile_options("/clang:-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=" /clang:-gno-codeview-command-line)
+        add_link_options(/PDBSOURCEPATH:. /PDBALTPATH:%_PDB%)
+    endif()
 endif()
 
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
@@ -213,6 +221,7 @@ add_executable(Rayman2Recompiled)
 target_sources(Rayman2Recompiled PRIVATE
     ${CMAKE_SOURCE_DIR}/src/main/main.cpp
     ${CMAKE_SOURCE_DIR}/src/main/crash_trace.cpp
+    ${CMAKE_SOURCE_DIR}/src/main/crash_report.cpp
     ${CMAKE_SOURCE_DIR}/src/main/register_overlays.cpp
     ${CMAKE_SOURCE_DIR}/src/game/camera_view.cpp
     ${CMAKE_SOURCE_DIR}/src/game/config.cpp
