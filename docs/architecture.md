@@ -84,7 +84,12 @@ finding that explains the game's code goes here or beside that code.
   matrix back each frame and goes on from it: behind Rayman (about 8.4 from that point), a camera turned about it stays
   turned for the frame and then swings back behind him, as after a C press, and in first person (C-Up, about 1.1 from
   it) a view turned in place stays turned, with nothing holding it to the stick's limits. Its first person's stick
-  looks down when pushed up. `src/game/mouse_look.cpp` turns it, as each frame starts (`us.toml`).
+  looks down when pushed up. The cineinfo also keeps the last eight points the camera follows (Rayman's place, oldest
+  first from +0xD8, 12 bytes each), and its +0xC the camera's mode, whose byte +0x73 has 0x80 clear where the camera
+  follows Rayman and set where the game places the camera itself each frame: in first person with 0x02 (0xAB), and
+  without it in a cutscene, the Hall of Doors and the menus (0x8D, 0x89, 0x88, 0xA5, 0x80), where a turned camera is
+  drawn turned for a frame and then put back. `src/game/mouse_look.cpp` turns the camera that follows Rayman about the
+  newest of those points and first person's at his head, as each frame starts (`us.toml`).
 - **Widescreen.** RecompFrontend's Graphics tab defaults to Aspect Ratio Expand, Resolution Auto and Framerate Display;
   RT64 widens the 3D. Original (Aspect Ratio Original) is the console's 4:3. A menu's backdrop (the pause menu's swirl,
   while 0x800C87D0 is set) is an opaque gradient at 4:3 over the frame's clear, a fill of the level's fog colour that
