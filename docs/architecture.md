@@ -118,21 +118,25 @@ finding that explains the game's code goes here or beside that code.
   colours it writes, no RSP light, the same at Original. The game multiplies its camera into every modelview on the
   CPU and loads a bare perspective, so RT64 saw an identity view: its camera-cut test (`RT64_SKIP_CAMERA_CUTS`) never
   fired, and at a cutscene's cut the frames between drew the camera halfway between the two shots.
-  `src/game/camera_view.cpp` gives RT64 the view through the extended GBI's view matrix, the inverse of the camera's,
-  which draws the same picture with the world standing still: `func_8009989C` sets a camera up, the camera object at
-  0x800CF2E0 holding its view (translation +0x10, rotation rows +0x1C), in world units, 32 of the display list's
-  units to one. The camera object already holds the next frame's view as the viewport is set up, a frame ahead of the
-  models the frame draws, so RT64 is given the view read at the call before: given the camera's own, the view cut a
-  frame before the models, and the frames between the next two drew the world swept from one shot to the other. With
-  it, the frames at a cut pair nothing and show the new shot. RT64's test still missed the cuts
-  between the cutscenes' still shots, the eye jumping 4-7.5 near plane distances (one world unit each) and turning
-  27-40 degrees, under its 8 and 45. N64Recomp-browser's RT64 also calls a cut a turn of more than 20 degrees or a jump
-  of more than 4 from a camera that stood still the frame before, which takes them all in: the game's cameras moved off
-  at most 1.5, and its flyovers move 4 a frame from a cut, after which the frame before's step isn't known.
+  `src/game/camera_view.cpp` runs RT64's cut test on the camera itself and gives RT64, through the extended GBI's view
+  matrix, an identity view that turns half round at each cut, which RT64's test then finds: `func_8009989C` sets a
+  camera up, the camera object at 0x800CF2E0 holding its view (translation +0x10, rotation rows +0x1C), in world units.
+  The camera object already holds the next frame's view as the viewport is set up, a frame ahead of the models the
+  frame draws, so the view tested is the one read at the call before: tested on the camera's own, the cut came a frame
+  before the models', and the frames between the next two drew the world swept from one shot to the other. The test is
+  RT64's: a turn of more than 45 degrees, or a jump of more than 8 near plane distances (one world unit each); RT64's
+  alone missed the cuts between the cutscenes' still shots, the eye jumping 4-7.5 and turning 27-40 degrees, so
+  N64Recomp-browser's also calls a cut a turn of more than 20 degrees or a jump of more than 4 from a camera that stood
+  still the frame before, which takes them all in: the game's cameras moved off at most 1.5, and its flyovers move 4 a
+  frame from a cut, after which the frame before's step isn't known. Given the camera's own view instead (the inverse
+  of it, which draws the same picture), every matrix RT64 interpolated was a model's place in the world, far from the
+  world's origin, and its frames between drew the characters' parts at other places and sizes than the game's frames
+  on both sides of them: Rayman's body and limbs flickered as he stood, 1887 tiles of a 960x720 picture going one way
+  and back over 28 s of the Woods of Light at 120 Hz, against 995 with the identity.
   As the Woods of Light opens, the camera shakes, pitching a few degrees up and down about where it stands each frame.
   The camera object and the camera's superobject pitch one way, but the modelviews the frame's models are drawn with pitch
   the other: their view is the camera's at rest turned back by as much again, and is held nowhere found in RAM. So each
-  world matrix RT64 takes from the camera object's view turns by twice the shake each frame, back and forth. RT64's
+  modelview turns with the shake each frame, back and forth. RT64's
   automatic interpolation held a translation that turned back (it reads that as too fast) but still interpolated the
   rotation, so the level's mesh, whose origin is far from the ground it draws, swung by half its turn about that origin
   in the frames between: most of the ground left the picture for a frame. `runtime-patches/rt64-3` draws a body

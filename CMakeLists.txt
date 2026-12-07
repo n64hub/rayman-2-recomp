@@ -91,8 +91,8 @@ set(RT64_STRETCH_CPU_CHANGES TRUE)
 # here too, counts it only to the frame's edges, so the 3D of a frame with one is still widened.
 set(RT64_SCISSOR_INSIDE_FRAMEBUFFER ON)
 # A camera that cut to another shot between two of the game's frames pairs nothing across the cut, so the frames RT64
-# draws between show the new shot, not the world halfway between the two (on with Emscripten): RT64 sees the camera
-# from the view src/game/camera_view.cpp gives it.
+# draws between show the new shot, not the world halfway between the two (on with Emscripten): src/game/camera_view.cpp
+# tests the game's camera for a cut and turns the view it gives RT64 at one, which RT64's test then finds.
 set(RT64_SKIP_CAMERA_CUTS ON)
 add_compile_definitions(HLSL_CPU)
 
