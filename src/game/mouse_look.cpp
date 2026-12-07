@@ -6,10 +6,12 @@
 // camera by it on the game's own thread.
 //
 // Mouse x turns the view: behind Rayman the camera swings around him as a C-Left or C-Right press does, about the point
-// it looks at, and the game swings it back behind him as it does after one; in first person (C-Up) it turns in place.
-// Mouse y looks up and down in first person only, the way the game's stick does there: pulled back (the mouse moved
-// toward the player) looks up. Only while a level plays (mode 9 at 0x800E5D43) with no pause menu (0x800C87D0): motion
-// meanwhile is dropped.
+// it follows (his place), and the game swings it back behind him as it does after one; in first person (C-Up), once the
+// camera is at his head, it turns in place. Mouse y looks up and down in first person only, the way the game's stick does
+// there: pulled back (the mouse moved toward the player) looks up. Only the camera that follows Rayman and first
+// person's, by the camera's mode: not a cutscene's, the Hall of Doors' or a menu's, which the game places itself each
+// frame, so a turn drew them turned for a frame. And only while a level plays (mode 9 at 0x800E5D43), half a second
+// after it starts, with no pause menu (0x800C87D0): motion meanwhile is dropped.
 
 #include <algorithm>
 #include <cmath>
@@ -22,9 +24,17 @@
 
 // Radians the view turns for a pixel of motion at 100%.
 static constexpr float radians_per_pixel = 0.004f;
-// The camera's distance from the point it looks at, under which it is first person's (about 1.1; behind Rayman about
-// 8.4).
-static constexpr float first_person_distance = 3.0f;
+// The cineinfo's eight last points the camera follows (Rayman's place, oldest first from +0xD8, 12 bytes each): the
+// newest one's x.
+static constexpr uint32_t followed_x = 0xD8 + 7 * 12;
+// The camera's distance across the ground from the point it follows (behind Rayman about 7-8), past which it follows
+// nothing mouse look should turn about.
+static constexpr float follow_distance_limit = 30.0f;
+// In first person the camera is at Rayman's head (about 0.1 from the point it follows): farther, the game is still moving
+// it there from behind him, and places it itself each frame.
+static constexpr float first_person_distance = 0.5f;
+// Frames a level plays before its camera is turned (half a second).
+static constexpr int settle_frames = 30;
 // How far first person looks up or down, about as far as the stick reaches (column 2's z about 0.95).
 static constexpr float pitch_limit = 1.25f;
 
@@ -78,27 +88,47 @@ extern "C" void r2_mouse_look(uint8_t* rdram) {
         y = motion_y;
         motion_x = motion_y = 0.0f;
     }
-    if ((x == 0.0f && y == 0.0f) || MEM_BU(0, (gpr)(int32_t)0x800E5D43) != 9 || MEM_BU(0, (gpr)(int32_t)0x800C87D0) != 0) {
+    // A level's camera is its own once the level has played a moment: in its first frames the camera is still the one
+    // it starts with, before a cutscene's or the Hall of Doors' takes it over.
+    uint32_t spo = MEM_W(0, (gpr)(int32_t)0x800E5FF8);
+    static uint32_t settled_spo = 0;
+    static int settled_frames = 0;
+    if (MEM_BU(0, (gpr)(int32_t)0x800E5D43) != 9 || spo != settled_spo) {
+        settled_spo = spo;
+        settled_frames = 0;
+    }
+    else if (settled_frames < settle_frames) {
+        settled_frames++;
+    }
+    if ((x == 0.0f && y == 0.0f) || settled_frames < settle_frames || MEM_BU(0, (gpr)(int32_t)0x800C87D0) != 0) {
         return;
     }
 
-    // The superobject's engine object (+0x4) holds its cineinfo (+0x10), whose +0x28 is the point the camera looks at;
-    // its matrix (+0x20) the camera's position (+0x4) and three columns (+0x10, +0x1C, +0x28): the first is level, the
-    // side, and the other two turn about it as the view looks up and down.
-    uint32_t spo = MEM_W(0, (gpr)(int32_t)0x800E5FF8);
+    // The superobject's engine object (+0x4) holds its cineinfo (+0x10); its matrix (+0x20) the camera's position
+    // (+0x4) and three columns (+0x10, +0x1C, +0x28): the first is level, the side, and the other two turn about it as
+    // the view looks up and down.
     if (!in_rdram(spo)) return;
     uint32_t engine = MEM_W(0x4, (gpr)(int32_t)spo);
     uint32_t matrix = MEM_W(0x20, (gpr)(int32_t)spo);
     if (!in_rdram(engine) || !in_rdram(matrix)) return;
     uint32_t cine = MEM_W(0x10, (gpr)(int32_t)engine);
     if (!in_rdram(cine)) return;
+    // The camera's mode, at the cineinfo's +0xC, and its byte +0x73: 0x80 clear where the camera follows Rayman; set in
+    // first person, with 0x02 (0xAB), and in a cutscene, the Hall of Doors and the menus, without it (0x8D, 0x89, 0x88,
+    // 0xA5, 0x80), whose cameras the game places itself each frame.
+    uint32_t camera_mode = MEM_W(0xC, (gpr)(int32_t)cine);
+    if (!in_rdram(camera_mode)) return;
+    uint8_t mode_flags = MEM_BU(0x73, (gpr)(int32_t)camera_mode);
+    bool first_person = (mode_flags & 0x80) != 0;
+    if (first_person && (mode_flags & 0x02) == 0) return;
     if (std::fabs(load_f32(rdram, matrix + 0x18)) > 0.2f) return;
 
-    float pivot_x = load_f32(rdram, cine + 0x28), pivot_y = load_f32(rdram, cine + 0x2C), pivot_z = load_f32(rdram, cine + 0x30);
-    float dx = load_f32(rdram, matrix + 0x4) - pivot_x, dy = load_f32(rdram, matrix + 0x8) - pivot_y,
-        dz = load_f32(rdram, matrix + 0xC) - pivot_z;
-    if (!std::isfinite(dx + dy + dz)) return;
-    bool first_person = dx * dx + dy * dy + dz * dz < first_person_distance * first_person_distance;
+    // The point the camera follows, the newest of the eight it keeps: turned about it, the camera keeps its distance from
+    // Rayman wherever he has gone.
+    float pivot_x = load_f32(rdram, cine + followed_x), pivot_y = load_f32(rdram, cine + followed_x + 4);
+    float dx = load_f32(rdram, matrix + 0x4) - pivot_x, dy = load_f32(rdram, matrix + 0x8) - pivot_y;
+    float limit = first_person ? first_person_distance : follow_distance_limit;
+    if (!std::isfinite(dx + dy) || dx * dx + dy * dy > limit * limit) return;
 
     // A positive angle turns counterclockwise seen from above, the way C-Right swings the camera, so the view left.
     float yaw = -x * radians_per_pixel;
@@ -123,8 +153,8 @@ extern "C" void r2_mouse_look(uint8_t* rdram) {
             u[i] = load_f32(rdram, matrix + 0x28 + i * 4);
         }
         float pitch = std::atan2(b[2], u[2]);
-        float limit = std::max(pitch_limit, std::fabs(pitch));
-        float angle = std::clamp(pitch - y * radians_per_pixel, -limit, limit) - pitch;
+        float reach = std::max(pitch_limit, std::fabs(pitch));
+        float angle = std::clamp(pitch - y * radians_per_pixel, -reach, reach) - pitch;
         float c = std::cos(angle), s = std::sin(angle);
         for (int i = 0; i < 3; i++) {
             store_f32(rdram, matrix + 0x1C + i * 4, c * b[i] + s * u[i]);
