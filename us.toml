@@ -277,3 +277,15 @@ text = '''
     r2_game_check(rdram, ctx, __builtin_return_address(0));
 #endif
 }'''
+
+# A script's procedure on no object. func_8002A718 acts on the object (a0) a script's procedure 0x53 or 0x54
+# (func_80056918) names, reading its +4 first; func_80056918 checks for no object only after the call (it sets the
+# script's error, 3, at 0x800C72DC, which stops that script there). Foutch's end (helic_30) is such a call: as he
+# falls, his script walks a designer variable (13) over a list of objects, one every other frame, where some read as
+# none, and when its countdown ends calls procedure 0x53 on it. Whether the walk stands on one that reads none then
+# varies from run to run, and when it did the read of NULL+4 crashed the program right after the killing blow. Called
+# with no object, func_8002A718 returns, and func_80056918's own check follows.
+[[patches.hook]]
+func = "func_8002A718"
+before_vram = 0x8002A718
+text = "if (ctx->r4 == 0) return;"
