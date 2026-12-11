@@ -52,6 +52,13 @@ finding that explains the game's code goes here or beside that code.
   no console for what the runtime prints. `src/game/game_check.cpp` first shows the game function that called it and
   the level's name in a message box and on stderr, so a player's report names the check. The recompiled calls don't
   set ra (it reads 0 there), so the caller is found from the host return address, in N64Recomp's function table.
+- **A procedure on no object.** A script's procedures 0x53 and 0x54 (func_80056918) call func_8002A718 on the object
+  a parameter names, which reads its +4 first, and only after the call check for no object (setting the script's
+  error, 3, at 0x800C72DC, which stops that script there). Foutch's end (helic_30) makes such a call: as he falls, his
+  script walks a designer variable (13) over a list of objects, one every other frame, where some read as none, and
+  when a countdown ends calls 0x53 on it. Whether it stands on one that reads none then varies from run to run, and
+  NULL+4 faults on the console too (the game maps no page there), so the killing blow crashed now and then. A hook
+  makes func_8002A718 return on no object, and func_80056918's own check follows.
 - **Microcodes.** Graphics: F3DEX.NoN 1.23, which RT64 knows. Audio: `aspMain` (libultra's ABI 1), recompiled by
   RSPRecomp from `aspMain.us.toml`. librecomp's vector unit uses SSE4.1, so `RecompiledFuncs` builds with
   `-march=nehalem` on x86-64.
