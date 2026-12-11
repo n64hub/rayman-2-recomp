@@ -56,6 +56,8 @@ c81049d8 00182c4f fc522bff fffffe38 0805540a
 c411307d 0010acff fc127fff fffcf238 0803540b
 0c184a50 00182c4f fc5265ff ff13f23f 088e000a
 c8104a50 00182c4f fcffabff fffcfe38 088e000a
+# Missed by plays of firefox Pages, v0.205.0.
+0f0a4000 0008ac4f fcffffff fffe793c 0800000e
 section jail_10
 00504244 00102c4f fcffffff ff14f43f 088e002b
 section jail_20
@@ -82,6 +84,9 @@ c8112078 0018ac4f fc127fff fffff238 0802440e
 c81049d8 00182c4f fc522bff fffffe38 0aacaa0a
 c4104a54 00102cff fc527fff ff16f43f 0805540b
 0c1849d8 00182c4f fc1229ff ff17fe3f 0806440a
+# Missed by plays of firefox v0.203.0.
+c4104a50 00182c4f fc1279ff ff14f43f 0aaeaa0b
+c411307d 0010acff fc127fff fffcf238 0003540b
 section learn_30
 c8113078 0018ac4f fc127fff fffff238 0803100a
 00552230 0008ac4f fc127e24 fffff3f9 088a000e
