@@ -289,3 +289,38 @@ text = '''
 func = "func_8002A718"
 before_vram = 0x8002A718
 text = "if (ctx->r4 == 0) return;"
+
+# A script's call on no object. An "object.call" node (func_80056354) evaluates its object with func_80055650, which
+# reads the object's +4 unchecked, and then runs the call on it. The scripts check most of theirs first, but the final
+# boss's (rhop_10) does not on the killing blow: each hit on him puts a line of speech up as a spawned object and keeps
+# it in a designer variable (65), and the last one then sets a flag on that variable whenever Rayman's own flag 31 says
+# a line is up, which an earlier one's can be. Spawned objects share one pool (25 in rhop_10, its size at 0x800C6F04):
+# with it full the variable reads none, and the read of NULL+4 crashed the program at the killing blow. The first hook
+# makes func_80055650 give no object for none; the second leaves out the call with its parameters (the nodes after it
+# with a deeper indent, their byte +6), gives 0 as its result and goes on at the node after them.
+[[patches.hook]]
+func = "func_80055650"
+before_vram = 0x80055670
+text = '''if (ctx->r3 == 0) {
+    MEM_W(0, ctx->r17) = 0;
+    ctx->r31 = MEM_W(0x28, ctx->r29);
+    ctx->r17 = MEM_W(0x24, ctx->r29);
+    ctx->r16 = MEM_W(0x20, ctx->r29);
+    ctx->r29 = ADD32(ctx->r29, 0x30);
+    return;
+}'''
+
+[[patches.hook]]
+func = "func_80056354"
+before_vram = 0x80056378
+text = '''if (MEM_W(0x10, ctx->r29) == 0) {
+    int indent = MEM_BU(6, ctx->r2);
+    do ctx->r2 = ADD32(ctx->r2, 8); while (MEM_BU(6, ctx->r2) > indent);
+    MEM_W(0, ctx->r18) = 0;
+    ctx->r31 = MEM_W(0x24, ctx->r29);
+    ctx->r18 = MEM_W(0x20, ctx->r29);
+    ctx->r17 = MEM_W(0x1C, ctx->r29);
+    ctx->r16 = MEM_W(0x18, ctx->r29);
+    ctx->r29 = ADD32(ctx->r29, 0x28);
+    return;
+}'''
