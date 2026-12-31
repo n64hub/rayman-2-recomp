@@ -59,6 +59,14 @@ finding that explains the game's code goes here or beside that code.
   when a countdown ends calls 0x53 on it. Whether it stands on one that reads none then varies from run to run, and
   NULL+4 faults on the console too (the game maps no page there), so the killing blow crashed now and then. A hook
   makes func_8002A718 return on no object, and func_80056918's own check follows.
+- **A call on no object.** A script's `object.call` (func_80056354) evaluates its object with func_80055650, which reads
+  the object's +4 unchecked, then runs the call on it, so a call on a variable that reads none faults, on the console
+  too. The scripts check most of theirs first. Objects a script spawns (function 0x35: shots, sparks, lines of speech)
+  share one pool of the level's (its size at 0x800C6F04, a mark for each used one in the array at 0x800C6F1C; 25 in
+  rhop_10), and a spawn with the pool full gives none. The final boss (rhop_10) speaks a line at each hit, kept in his
+  designer variable 65, and on the killing blow sets a flag on that variable, unchecked, whenever Rayman's own flag 31
+  says a line is up, which an earlier hit's can be: with the pool full at that hit the program crashed as he died. Two
+  hooks make func_80055650 give no object for none and func_80056354 leave the call out, its parameters with it.
 - **Microcodes.** Graphics: F3DEX.NoN 1.23, which RT64 knows. Audio: `aspMain` (libultra's ABI 1), recompiled by
   RSPRecomp from `aspMain.us.toml`. librecomp's vector unit uses SSE4.1, so `RecompiledFuncs` builds with
   `-march=nehalem` on x86-64.
